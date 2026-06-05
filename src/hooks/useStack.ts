@@ -1,127 +1,284 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { User } from "@supabase/supabase-js";
 import type { Compound, Shelf } from "@/lib/types";
-import { DEFAULT_SHELF_CAPACITY } from "@/lib/types";
-
-const COMPOUNDS_KEY = "biostack-compounds";
-const SHELVES_KEY = "biostack-shelves";
-
-function uid(): string {
-  return crypto.randomUUID();
-}
-
-function loadJSON<T>(key: string): T | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
+import { createClient } from "@/lib/supabase/client";
+import {
+  compoundSortUpdates,
+  ensureDefaultShelf,
+  fetchStack,
+  migrateLocalStorageIfNeeded,
+  shelfSortUpdates,
+} from "@/lib/stackDb";
 
 export function useStack() {
+  const supabase = useMemo(() => createClient(), []);
+  const [user, setUser] = useState<User | null>(null);
   const [shelves, setShelves] = useState<Shelf[]>([]);
   const [compounds, setCompounds] = useState<Compound[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    let loadedShelves = loadJSON<Shelf[]>(SHELVES_KEY) ?? [];
-    let loadedCompounds = loadJSON<Compound[]>(COMPOUNDS_KEY) ?? [];
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+    });
 
-    if (loadedShelves.length === 0) {
-      const defaultShelf: Shelf = {
-        id: uid(),
-        name: "Daily",
-        capacity: Math.max(DEFAULT_SHELF_CAPACITY, loadedCompounds.length),
-      };
-      loadedShelves = [defaultShelf];
-      loadedCompounds = loadedCompounds.map((c) => ({
-        ...c,
-        shelfId: c.shelfId ?? defaultShelf.id,
-      }));
-    } else {
-      const ids = new Set(loadedShelves.map((s) => s.id));
-      const fallback = loadedShelves[0].id;
-      loadedCompounds = loadedCompounds.map((c) => ({
-        ...c,
-        shelfId: c.shelfId && ids.has(c.shelfId) ? c.shelfId : fallback,
-      }));
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [supabase]);
+
+  useEffect(() => {
+    if (!user) {
+      setShelves([]);
+      setCompounds([]);
+      setHydrated(true);
+      return;
     }
 
-    setShelves(loadedShelves);
-    setCompounds(loadedCompounds);
-    setHydrated(true);
-  }, []);
+    const userId = user.id;
+    let cancelled = false;
 
-  useEffect(() => {
-    if (hydrated) localStorage.setItem(SHELVES_KEY, JSON.stringify(shelves));
-  }, [shelves, hydrated]);
+    async function load() {
+      setHydrated(false);
+      try {
+        await ensureDefaultShelf(supabase, userId);
+        await migrateLocalStorageIfNeeded(supabase, userId);
+        const stack = await fetchStack(supabase, userId);
+        if (!cancelled) {
+          setShelves(stack.shelves);
+          setCompounds(stack.compounds);
+        }
+      } finally {
+        if (!cancelled) setHydrated(true);
+      }
+    }
 
-  useEffect(() => {
-    if (hydrated) localStorage.setItem(COMPOUNDS_KEY, JSON.stringify(compounds));
-  }, [compounds, hydrated]);
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, supabase]);
 
   const addCompound = useCallback(
     (compound: Omit<Compound, "id" | "createdAt">) => {
+      if (!user) return;
+
+      const sortOrder = compounds.filter((c) => c.shelfId === compound.shelfId)
+        .length;
       const entry: Compound = {
         ...compound,
-        id: uid(),
+        id: crypto.randomUUID(),
         createdAt: new Date().toISOString(),
       };
+
       setCompounds((prev) => [...prev, entry]);
+
+      void supabase
+        .from("compounds")
+        .insert({
+          id: entry.id,
+          user_id: user.id,
+          shelf_id: entry.shelfId,
+          name: entry.name,
+          dose: entry.dose,
+          frequency: entry.frequency,
+          total_volume: entry.totalVolume ?? null,
+          source: entry.source ?? null,
+          admin_type: entry.adminType,
+          notes: entry.notes ?? null,
+          sort_order: sortOrder,
+          created_at: entry.createdAt,
+        })
+        .then(({ error }) => {
+          if (error) console.error("Failed to add compound:", error.message);
+        });
     },
-    []
+    [user, supabase, compounds]
   );
 
-  const updateCompound = useCallback((id: string, updates: Partial<Compound>) => {
-    setCompounds((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, ...updates } : c))
-    );
-  }, []);
+  const updateCompound = useCallback(
+    (id: string, updates: Partial<Compound>) => {
+      if (!user) return;
 
-  const removeCompound = useCallback((id: string) => {
-    setCompounds((prev) => prev.filter((c) => c.id !== id));
-  }, []);
+      setCompounds((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, ...updates } : c))
+      );
 
-  const reorderCompounds = useCallback((next: Compound[]) => {
-    setCompounds(next);
-  }, []);
+      const row: Record<string, unknown> = {};
+      if (updates.name !== undefined) row.name = updates.name;
+      if (updates.dose !== undefined) row.dose = updates.dose;
+      if (updates.frequency !== undefined) row.frequency = updates.frequency;
+      if (updates.totalVolume !== undefined)
+        row.total_volume = updates.totalVolume ?? null;
+      if (updates.source !== undefined) row.source = updates.source ?? null;
+      if (updates.adminType !== undefined) row.admin_type = updates.adminType;
+      if (updates.notes !== undefined) row.notes = updates.notes ?? null;
+      if (updates.shelfId !== undefined) row.shelf_id = updates.shelfId;
 
-  const addShelf = useCallback((name: string, capacity: number) => {
-    const shelf: Shelf = { id: uid(), name, capacity };
-    setShelves((prev) => [...prev, shelf]);
-    return shelf;
-  }, []);
+      void supabase
+        .from("compounds")
+        .update(row)
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .then(({ error }) => {
+          if (error) console.error("Failed to update compound:", error.message);
+        });
+    },
+    [user, supabase]
+  );
+
+  const removeCompound = useCallback(
+    (id: string) => {
+      if (!user) return;
+
+      setCompounds((prev) => prev.filter((c) => c.id !== id));
+
+      void supabase
+        .from("compounds")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .then(({ error }) => {
+          if (error) console.error("Failed to remove compound:", error.message);
+        });
+    },
+    [user, supabase]
+  );
+
+  const reorderCompounds = useCallback(
+    (next: Compound[]) => {
+      if (!user) return;
+
+      setCompounds(next);
+
+      const updates = compoundSortUpdates(next, shelves);
+      void Promise.all(
+        updates.map(({ id, shelf_id, sort_order }) =>
+          supabase
+            .from("compounds")
+            .update({ shelf_id, sort_order })
+            .eq("id", id)
+            .eq("user_id", user.id)
+        )
+      ).then((results) => {
+        const error = results.find((r) => r.error)?.error;
+        if (error) console.error("Failed to reorder compounds:", error.message);
+      });
+    },
+    [user, supabase, shelves]
+  );
+
+  const addShelf = useCallback(
+    (name: string, capacity: number) => {
+      if (!user) return undefined;
+
+      const shelf: Shelf = {
+        id: crypto.randomUUID(),
+        name,
+        capacity,
+      };
+
+      setShelves((prev) => {
+        const next = [...prev, shelf];
+        void supabase
+          .from("shelves")
+          .insert({
+            id: shelf.id,
+            user_id: user.id,
+            name: shelf.name,
+            capacity: shelf.capacity,
+            sort_order: prev.length,
+          })
+          .then(({ error }) => {
+            if (error) console.error("Failed to add shelf:", error.message);
+          });
+        return next;
+      });
+
+      return shelf;
+    },
+    [user, supabase]
+  );
 
   const updateShelf = useCallback(
     (id: string, updates: Partial<Omit<Shelf, "id">>) => {
+      if (!user) return;
+
       setShelves((prev) =>
         prev.map((s) => (s.id === id ? { ...s, ...updates } : s))
       );
+
+      void supabase
+        .from("shelves")
+        .update(updates)
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .then(({ error }) => {
+          if (error) console.error("Failed to update shelf:", error.message);
+        });
     },
-    []
+    [user, supabase]
   );
 
-  const removeShelf = useCallback((id: string) => {
-    setShelves((prev) => prev.filter((s) => s.id !== id));
-    setCompounds((prev) => prev.filter((c) => c.shelfId !== id));
-  }, []);
+  const removeShelf = useCallback(
+    (id: string) => {
+      if (!user) return;
 
-  const moveShelf = useCallback((id: string, direction: "up" | "down") => {
-    setShelves((prev) => {
-      const index = prev.findIndex((s) => s.id === id);
-      if (index === -1) return prev;
-      const target = direction === "up" ? index - 1 : index + 1;
-      if (target < 0 || target >= prev.length) return prev;
-      const next = [...prev];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-  }, []);
+      setShelves((prev) => prev.filter((s) => s.id !== id));
+      setCompounds((prev) => prev.filter((c) => c.shelfId !== id));
+
+      void supabase
+        .from("shelves")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .then(({ error }) => {
+          if (error) console.error("Failed to remove shelf:", error.message);
+        });
+    },
+    [user, supabase]
+  );
+
+  const moveShelf = useCallback(
+    (id: string, direction: "up" | "down") => {
+      if (!user) return;
+
+      setShelves((prev) => {
+        const index = prev.findIndex((s) => s.id === id);
+        if (index === -1) return prev;
+        const target = direction === "up" ? index - 1 : index + 1;
+        if (target < 0 || target >= prev.length) return prev;
+        const next = [...prev];
+        [next[index], next[target]] = [next[target], next[index]];
+
+        const updates = shelfSortUpdates(next);
+        void Promise.all(
+          updates.map(({ id: shelfId, sort_order }) =>
+            supabase
+              .from("shelves")
+              .update({ sort_order })
+              .eq("id", shelfId)
+              .eq("user_id", user.id)
+          )
+        ).then((results) => {
+          const error = results.find((r) => r.error)?.error;
+          if (error) console.error("Failed to reorder shelves:", error.message);
+        });
+
+        return next;
+      });
+    },
+    [user, supabase]
+  );
 
   return {
+    user,
     shelves,
     compounds,
     hydrated,

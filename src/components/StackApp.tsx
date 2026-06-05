@@ -6,9 +6,11 @@ import { useStack } from "@/hooks/useStack";
 import { Shelf } from "@/components/Shelf";
 import { AddCompoundForm } from "@/components/AddCompoundForm";
 import { CompoundDetailModal } from "@/components/CompoundDetailModal";
+import { AuthHeader, AuthPanel, useAuthActions } from "@/components/AuthPanel";
 
 export function StackApp() {
   const {
+    user,
     shelves,
     compounds,
     hydrated,
@@ -21,11 +23,32 @@ export function StackApp() {
     removeShelf,
     moveShelf,
   } = useStack();
+  const { signOut } = useAuthActions();
   const [selected, setSelected] = useState<Compound | null>(null);
 
   function handleUpdate(id: string, updates: Partial<Compound>) {
     updateCompound(id, updates);
     setSelected((prev) => (prev?.id === id ? { ...prev, ...updates } : prev));
+  }
+
+  if (!user) {
+    return (
+      <>
+        <header className="border-b border-stone-200/60 bg-white/80 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-4xl items-center px-6 py-5">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-[0.2em] text-sage-600">
+                BioStack
+              </p>
+              <h1 className="font-display text-2xl text-stone-900 sm:text-3xl">
+                Your current stack
+              </h1>
+            </div>
+          </div>
+        </header>
+        <AuthPanel />
+      </>
+    );
   }
 
   return (
@@ -40,12 +63,15 @@ export function StackApp() {
               Your current stack
             </h1>
           </div>
-          {hydrated && compounds.length > 0 && (
-            <p className="hidden text-sm text-stone-500 sm:block">
-              {compounds.length} compound{compounds.length !== 1 ? "s" : ""} on{" "}
-              {shelves.length} shel{shelves.length !== 1 ? "ves" : "f"}
-            </p>
-          )}
+          <div className="flex items-center gap-4">
+            {hydrated && compounds.length > 0 && (
+              <p className="hidden text-sm text-stone-500 sm:block">
+                {compounds.length} compound{compounds.length !== 1 ? "s" : ""}{" "}
+                on {shelves.length} shel{shelves.length !== 1 ? "ves" : "f"}
+              </p>
+            )}
+            <AuthHeader email={user.email ?? ""} onSignOut={signOut} />
+          </div>
         </div>
       </header>
 
