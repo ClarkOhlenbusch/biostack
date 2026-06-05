@@ -1,26 +1,311 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fafaf8;
+  --foreground: #1c1917;
+  --sage-50: #f4f7f4;
+  --sage-200: #c8d9c4;
+  --sage-400: #7a9b72;
+  --sage-500: #5f8260;
+  --sage-600: #4a6741;
+  --sage-700: #3d5536;
+  --sage-800: #33452d;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-sage-50: var(--sage-50);
+  --color-sage-200: var(--sage-200);
+  --color-sage-400: var(--sage-400);
+  --color-sage-500: var(--sage-500);
+  --color-sage-600: var(--sage-600);
+  --color-sage-700: var(--sage-700);
+  --color-sage-800: var(--sage-800);
+  --font-sans: var(--font-dm-sans);
+  --font-display: var(--font-instrument-serif);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-instrument-serif), Georgia, serif;
+}
+
+/* ── Floating shelf ── */
+
+.shelf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3.5rem;
+}
+
+.shelf-tier {
+  position: relative;
+}
+
+.shelf-tier-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.5rem 0.6rem;
+}
+
+.shelf-nameplate {
+  font-size: 1.15rem;
+  line-height: 1.1;
+  color: #3d3a34;
+  padding: 0.2rem 0.85rem;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #f6f4ef 0%, #ece9e1 100%);
+  border: 1px solid #e0dcd2;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 1px 2px rgba(28, 25, 23, 0.05);
+}
+
+.shelf-capacity {
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: #8a857c;
+  background: #f1efea;
+  border: 1px solid #e6e3db;
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+}
+
+.shelf-capacity-full {
+  color: #4a6741;
+  background: var(--sage-50);
+  border-color: #cfe0cb;
+}
+
+.shelf-tier-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.shelf-tier:hover .shelf-tier-controls {
+  opacity: 1;
+}
+
+.shelf-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 8px;
+  color: #8a857c;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.shelf-ctrl-btn:hover:not(:disabled) {
+  background: #f1efea;
+  color: #4a6741;
+}
+
+.shelf-ctrl-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.shelf-droppable {
+  position: relative;
+  border-radius: 10px;
+  transition: background 0.2s ease;
+}
+
+.shelf-droppable-over {
+  background: color-mix(in srgb, var(--sage-50) 70%, transparent);
+}
+
+.shelf-tier-empty {
+  width: 100%;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #b3aea4;
+  padding-bottom: 1.5rem;
+}
+
+.shelf-stage {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 7.5rem;
+  padding: 0 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .shelf-stage {
+    min-height: 8.5rem;
+  }
+}
+
+.shelf-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.5rem 1.5rem;
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .shelf-items {
+    gap: 0.5rem 2.5rem;
+  }
+}
+
+.shelf-plank {
+  position: relative;
+  z-index: 5;
+}
+
+.shelf-plank-top {
+  height: 7px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #fdfcf9 0%, #f1efe9 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.shelf-plank-edge {
+  position: relative;
+  height: 16px;
+  border-radius: 0 0 5px 5px;
+  background: linear-gradient(180deg, #ece9e2 0%, #dad5cc 100%);
+  box-shadow:
+    0 18px 26px -12px rgba(28, 25, 23, 0.28),
+    0 5px 10px -6px rgba(28, 25, 23, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.shelf-plank-edge::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  border-radius: 0 0 5px 5px;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.07));
+}
+
+.shelf-item {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: grab;
+}
+
+.shelf-item:active {
+  cursor: grabbing;
+}
+
+.shelf-drag-overlay {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 7rem;
+  cursor: grabbing;
+  transform: scale(1.08);
+  filter: drop-shadow(0 14px 16px rgba(28, 25, 23, 0.28));
+}
+
+.shelf-drag-overlay .shelf-contact-shadow {
+  opacity: 0;
+}
+
+.shelf-item-art {
+  position: relative;
+  z-index: 1;
+  transition: transform 0.25s ease;
+  filter: drop-shadow(0 4px 5px rgba(28, 25, 23, 0.12));
+}
+
+.shelf-item:hover .shelf-item-art {
+  transform: translateY(-6px);
+}
+
+.shelf-contact-shadow {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: 60%;
+  height: 11px;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(28, 25, 23, 0.3) 0%,
+    rgba(28, 25, 23, 0.08) 52%,
+    transparent 75%
+  );
+  z-index: 0;
+  transition: width 0.25s ease, opacity 0.25s ease;
+}
+
+.shelf-item:hover .shelf-contact-shadow {
+  width: 46%;
+  opacity: 0.65;
+}
+
+.shelf-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.5rem;
+  padding-top: 0.85rem;
+}
+
+@media (min-width: 640px) {
+  .shelf-labels {
+    gap: 0.5rem 2.5rem;
+  }
+}
+
+.shelf-empty-copy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  z-index: 2;
+}
+
+.shelf-ghost {
+  opacity: 0.06;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out;
+}
+
+dialog::backdrop {
+  background: rgba(28, 25, 23, 0.25);
+  backdrop-filter: blur(4px);
 }
