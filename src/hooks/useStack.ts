@@ -178,32 +178,33 @@ export function useStack() {
     (name: string, capacity: number) => {
       if (!user) return undefined;
 
+      const sortOrder = shelves.length;
       const shelf: Shelf = {
         id: crypto.randomUUID(),
         name,
         capacity,
       };
 
-      setShelves((prev) => {
-        const next = [...prev, shelf];
-        void supabase
-          .from("shelves")
-          .insert({
-            id: shelf.id,
-            user_id: user.id,
-            name: shelf.name,
-            capacity: shelf.capacity,
-            sort_order: prev.length,
-          })
-          .then(({ error }) => {
-            if (error) console.error("Failed to add shelf:", error.message);
-          });
-        return next;
-      });
+      setShelves((prev) => [...prev, shelf]);
+
+      void supabase
+        .from("shelves")
+        .insert({
+          id: shelf.id,
+          user_id: user.id,
+          name: shelf.name,
+          capacity: shelf.capacity,
+          sort_order: sortOrder,
+        })
+        .then(({ error }) => {
+          if (!error) return;
+          setShelves((prev) => prev.filter((s) => s.id !== shelf.id));
+          console.error("Failed to add shelf:", error.message);
+        });
 
       return shelf;
     },
-    [user, supabase]
+    [user, supabase, shelves.length]
   );
 
   const updateShelf = useCallback(
