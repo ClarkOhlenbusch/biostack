@@ -37,4 +37,3 @@ export const ADMIN_TYPES: AdminType[] = [
 
 export const DEFAULT_SHELF_CAPACITY = 5;
 export const MIN_SHELF_CAPACITY = 1;
-export const MAX_SHELF_CAPACITY = 12;

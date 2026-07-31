@@ -2,11 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Shelf } from "@/lib/types";
-import {
-  DEFAULT_SHELF_CAPACITY,
-  MAX_SHELF_CAPACITY,
-  MIN_SHELF_CAPACITY,
-} from "@/lib/types";
+import { DEFAULT_SHELF_CAPACITY, MIN_SHELF_CAPACITY } from "@/lib/types";
 
 interface ShelfSettingsModalProps {
   open: boolean;
@@ -55,10 +51,7 @@ export function ShelfSettingsModal({
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const safeCapacity = Math.min(
-      MAX_SHELF_CAPACITY,
-      Math.max(minCapacity, capacity)
-    );
+    const safeCapacity = Math.max(minCapacity, capacity);
     onSave(trimmed, safeCapacity);
     closeDialog();
   }
@@ -114,15 +107,14 @@ export function ShelfSettingsModal({
             type="number"
             value={capacity}
             min={minCapacity}
-            max={MAX_SHELF_CAPACITY}
             onChange={(e) => setCapacity(Number(e.target.value))}
             className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-stone-800 focus:border-sage-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sage-200"
           />
-          {isEdit && itemCount > 0 && (
-            <p className="mt-1.5 text-xs text-stone-400">
-              Holds {itemCount} now — can&apos;t go below that.
-            </p>
-          )}
+          <p className="mt-1.5 text-xs text-stone-400">
+            {isEdit && itemCount > 0
+              ? `Holds ${itemCount} now — can't go below that. Set as high as you like.`
+              : "Default 5 — set as high as you like."}
+          </p>
         </div>
 
         <button
