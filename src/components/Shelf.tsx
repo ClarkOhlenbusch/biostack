@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import {
   DndContext,
@@ -30,6 +30,7 @@ interface ShelfBoardProps {
   compounds: Compound[];
   onSelect: (compound: Compound) => void;
   onArrange: (next: Compound[]) => void;
+  onAddToShelf: (shelfId: string) => void;
   onAddShelf: (name: string, capacity: number) => void;
   onUpdateShelf: (id: string, updates: { name: string; capacity: number }) => void;
   onRemoveShelf: (id: string) => void;
@@ -50,6 +51,7 @@ export function Shelf({
   compounds,
   onSelect,
   onArrange,
+  onAddToShelf,
   onAddShelf,
   onUpdateShelf,
   onRemoveShelf,
@@ -59,6 +61,9 @@ export function Shelf({
     buildMap(shelves, compounds)
   );
   const [activeId, setActiveId] = useState<string | null>(null);
+  // True while a drag is in flight and briefly after, so the trailing
+  // click a drop emits doesn't get mistaken for an "add to shelf" tap.
+  const justDraggedRef = useRef(false);
 
   // Shelf settings modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -95,7 +100,19 @@ export function Shelf({
   }
 
   function handleDragStart(event: DragStartEvent) {
+    justDraggedRef.current = true;
     setActiveId(String(event.active.id));
+  }
+
+  function clearJustDragged() {
+    setTimeout(() => {
+      justDraggedRef.current = false;
+    }, 0);
+  }
+
+  function requestAddToShelf(shelfId: string) {
+    if (justDraggedRef.current) return;
+    onAddToShelf(shelfId);
   }
 
   function handleDragOver(event: DragOverEvent) {
@@ -145,6 +162,7 @@ export function Shelf({
 
     if (!activeContainer || !over) {
       setActiveId(null);
+      clearJustDragged();
       commit(itemsByShelf);
       return;
     }
@@ -165,11 +183,13 @@ export function Shelf({
     }
 
     setActiveId(null);
+    clearJustDragged();
     commit(next);
   }
 
   function handleDragCancel() {
     setActiveId(null);
+    clearJustDragged();
     setItemsByShelf(buildMap(shelves, compounds));
   }
 
@@ -221,6 +241,7 @@ export function Shelf({
                 isLast={index === shelves.length - 1}
                 dragging={activeId !== null}
                 onSelect={onSelect}
+                onAddToShelf={requestAddToShelf}
                 onEdit={openEditShelf}
                 onMove={onMoveShelf}
               />

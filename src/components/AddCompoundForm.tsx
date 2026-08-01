@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Plus } from "lucide-react";
 import type { Compound, Shelf } from "@/lib/types";
 import {
@@ -19,7 +26,13 @@ interface AddCompoundFormProps {
   onAdd: (compound: Omit<Compound, "id" | "createdAt">) => void;
 }
 
-export function AddCompoundForm({ shelves, compounds, onAdd }: AddCompoundFormProps) {
+export interface AddCompoundHandle {
+  /** Open the dialog with a specific shelf preselected. */
+  openForShelf: (shelfId: string) => void;
+}
+
+export const AddCompoundForm = forwardRef<AddCompoundHandle, AddCompoundFormProps>(
+  function AddCompoundForm({ shelves, compounds, onAdd }, ref) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<CompoundFormData>(emptyCompoundForm);
@@ -27,6 +40,17 @@ export function AddCompoundForm({ shelves, compounds, onAdd }: AddCompoundFormPr
   const shelfOptions = useMemo(
     () => buildShelfOptions(shelves, compounds),
     [shelves, compounds]
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      openForShelf(shelfId: string) {
+        setForm({ ...emptyCompoundForm, shelfId });
+        setOpen(true);
+      },
+    }),
+    []
   );
 
   useEffect(() => {
@@ -118,4 +142,4 @@ export function AddCompoundForm({ shelves, compounds, onAdd }: AddCompoundFormPr
       </dialog>
     </>
   );
-}
+});

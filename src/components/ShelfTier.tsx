@@ -16,6 +16,7 @@ interface ShelfTierProps {
   isLast: boolean;
   dragging: boolean;
   onSelect: (compound: Compound) => void;
+  onAddToShelf: (shelfId: string) => void;
   onEdit: (shelf: Shelf) => void;
   onMove: (id: string, direction: "up" | "down") => void;
 }
@@ -27,11 +28,19 @@ export function ShelfTier({
   isLast,
   dragging,
   onSelect,
+  onAddToShelf,
   onEdit,
   onMove,
 }: ShelfTierProps) {
   const { setNodeRef, isOver } = useDroppable({ id: shelf.id });
   const atCapacity = compounds.length >= shelf.capacity;
+
+  function handleShelfClick(e: React.MouseEvent<HTMLDivElement>) {
+    // Ignore clicks on a compound bottle (they open the detail view) and any
+    // other interactive control — only empty shelf space adds a compound.
+    if ((e.target as HTMLElement).closest("button")) return;
+    onAddToShelf(shelf.id);
+  }
 
   return (
     <div className="shelf-tier">
@@ -77,7 +86,9 @@ export function ShelfTier({
 
       <div
         ref={setNodeRef}
-        className={`shelf-droppable ${isOver ? "shelf-droppable-over" : ""}`}
+        onClick={handleShelfClick}
+        title={`Add a compound to ${shelf.name}`}
+        className={`shelf-droppable cursor-pointer ${isOver ? "shelf-droppable-over" : ""}`}
       >
         <SortableContext
           items={compounds.map((c) => c.id)}
@@ -86,7 +97,7 @@ export function ShelfTier({
           <div className="shelf-stage">
             {compounds.length === 0 ? (
               <p className="shelf-tier-empty">
-                Empty — add a compound or drag one here
+                Click to add a compound — or drag one here
               </p>
             ) : (
               <div className="shelf-items">

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Compound } from "@/lib/types";
 import { useStack } from "@/hooks/useStack";
 import { Shelf } from "@/components/Shelf";
-import { AddCompoundForm } from "@/components/AddCompoundForm";
+import { AddCompoundForm, type AddCompoundHandle } from "@/components/AddCompoundForm";
 import { CompoundDetailModal } from "@/components/CompoundDetailModal";
 import { AuthHeader, AuthPanel, useAuthActions } from "@/components/AuthPanel";
 
@@ -25,6 +25,7 @@ export function StackApp() {
   } = useStack();
   const { signOut } = useAuthActions();
   const [selected, setSelected] = useState<Compound | null>(null);
+  const addFormRef = useRef<AddCompoundHandle>(null);
 
   function handleUpdate(id: string, updates: Partial<Compound>) {
     updateCompound(id, updates);
@@ -78,6 +79,7 @@ export function StackApp() {
       <main className="flex-1 px-2 py-10 sm:px-4 sm:py-14">
         <div className="mx-auto mb-10 flex max-w-4xl justify-center">
           <AddCompoundForm
+            ref={addFormRef}
             shelves={shelves}
             compounds={compounds}
             onAdd={addCompound}
@@ -92,6 +94,7 @@ export function StackApp() {
             compounds={compounds}
             onSelect={setSelected}
             onArrange={reorderCompounds}
+            onAddToShelf={(shelfId) => addFormRef.current?.openForShelf(shelfId)}
             onAddShelf={addShelf}
             onUpdateShelf={updateShelf}
             onRemoveShelf={removeShelf}
